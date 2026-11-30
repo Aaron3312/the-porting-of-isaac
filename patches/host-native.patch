@@ -180,7 +180,7 @@ index dedfd58..66ed923 100644
  
  /* Round 107: the attribute state WebGL is sent only when it changes. In the
   * heavy room 61% of all WebGL calls per frame were attribute churn: the engine
-@@ -323,6 +324,17 @@ static void point_attrib(unsigned i, const attrib_state *a, uint32_t off) {
+@@ -323,6 +324,20 @@ static void point_attrib(unsigned i, const attrib_state *a, uint32_t off) {
  /* stats, reported by isaac_gl_report() -- this is a hot path, so it is
   * measured rather than guessed at. */
  static uint64_t g_draws, g_indices_scanned, g_vertex_bytes, g_index_bytes;
@@ -194,11 +194,14 @@ index dedfd58..66ed923 100644
 +    g_sub_ns += b; ++g_sub_n; if (b > 400000) ++g_sub_slow;
 +}
 +void isaac_gl_subtimes(uint64_t *ns, uint64_t *n, uint64_t *slow) { *ns = g_sub_ns; *n = g_sub_n; *slow = g_sub_slow; }
++#else
++/* Browser Build: the same upload, without the timing (the calls below are not guarded). */
++static void timed_sub(GLenum t, GLintptr o, GLsizeiptr n, const void *d) { glBufferSubData(t, o, n, d); }
 +#endif
  
  static unsigned type_size(GLenum t) {
      switch (t) {
-@@ -345,8 +357,36 @@ void isaac_gl_reset_state(void) {
+@@ -345,8 +360,36 @@ void isaac_gl_reset_state(void) {
  }
  
  static void ensure_buffers(void) {
@@ -237,7 +240,7 @@ index dedfd58..66ed923 100644
  }
  
  /* Append `bytes` (from `src`, or reserve them when src is NULL) to a ring and
-@@ -369,8 +409,8 @@ static uint32_t ring_put(GLenum target, gl_ring *r, uint32_t initial,
+@@ -369,8 +412,8 @@ static uint32_t ring_put(GLenum target, gl_ring *r, uint32_t initial,
          ++r->orphans;
      }
      uint32_t off = r->head;
@@ -248,7 +251,7 @@ index dedfd58..66ed923 100644
  #else
      (void)src;
  #endif
-@@ -502,8 +542,8 @@ static uint32_t stage_attributes(uint32_t vertex_count, uint32_t shift_limit) {
+@@ -502,8 +545,8 @@ static uint32_t stage_attributes(uint32_t vertex_count, uint32_t shift_limit) {
                  uint64_t at = g_seg.base + k * unit;
                  if (at + bytes <= g_vring.cap && 4u * k + vertex_count <= shift_limit) {
                      bind_array_buffer(g_vring.buf);
@@ -259,7 +262,7 @@ index dedfd58..66ed923 100644
  #endif
                      g_vring.head = (uint32_t)at + ((bytes + 15u) & ~15u);
                      g_vertex_bytes += bytes;
-@@ -544,8 +584,8 @@ static uint32_t stage_attributes(uint32_t vertex_count, uint32_t shift_limit) {
+@@ -544,8 +587,8 @@ static uint32_t stage_attributes(uint32_t vertex_count, uint32_t shift_limit) {
          if (!a->enabled || !a->configured || !a->client_ptr) continue;
          if (vertex_count) off = attribute_offset(off, a);
          uint32_t bytes = attribute_span(a, vertex_count);
@@ -270,7 +273,7 @@ index dedfd58..66ed923 100644
                          isaac_g(a->client_ptr));
  #endif
          point_attrib(i, a, at + off);
-@@ -559,6 +599,7 @@ void isaac_gl_draw_elements(GLenum mode, GLsizei count, GLenum type,
+@@ -559,6 +602,7 @@ void isaac_gl_draw_elements(GLenum mode, GLsizei count, GLenum type,
                              uint32_t indices_va) {
      if (count <= 0) return;
      ensure_buffers();
@@ -278,7 +281,7 @@ index dedfd58..66ed923 100644
  
      int ok = 0;
      uint32_t maxi = max_index(indices_va, count, type, &ok);
-@@ -605,6 +646,7 @@ void isaac_gl_draw_elements(GLenum mode, GLsizei count, GLenum type,
+@@ -605,6 +649,7 @@ void isaac_gl_draw_elements(GLenum mode, GLsizei count, GLenum type,
  void isaac_gl_draw_arrays(GLenum mode, GLint first, GLsizei count) {
      if (count <= 0) return;
      ensure_buffers();
@@ -286,7 +289,7 @@ index dedfd58..66ed923 100644
      sync_enables();                                  /* round 107 */
      /* Exact: no scan needed, the range is stated by the call. The draw may
       * start past the pointers' base (round 107): first + v0. */
-@@ -617,9 +659,10 @@ void isaac_gl_draw_arrays_instanced(GLenum mode, GLint first, GLsizei count,
+@@ -617,9 +662,10 @@ void isaac_gl_draw_arrays_instanced(GLenum mode, GLint first, GLsizei count,
                                      GLsizei prims) {
      if (count <= 0 || prims <= 0) return;
      ensure_buffers();
@@ -298,7 +301,7 @@ index dedfd58..66ed923 100644
      glDrawArraysInstanced(mode, first + (GLint)v0, count, prims);
  #else
      (void)v0;
-@@ -628,6 +671,11 @@ void isaac_gl_draw_arrays_instanced(GLenum mode, GLint first, GLsizei count,
+@@ -628,6 +674,11 @@ void isaac_gl_draw_arrays_instanced(GLenum mode, GLint first, GLsizei count,
      ++g_draws;
  }
  
