@@ -1,0 +1,10 @@
+# Python packages the build pipeline imports (scripts/mac/build.sh, stages 1-8).
+#   pip install -r scripts/mac/requirements.txt
+# pypcode must be exactly 3.3.3: other versions number P-code temporaries differently and the lift
+# patches stop matching (docs/DEVELOPING.md). The others are the versions a clean build was checked with.
+pypcode==3.3.3
+pefile==2024.8.26
+capstone==5.0.7
+psutil==7.2.2
+Pillow==13.0.0
+brotli==1.2.1

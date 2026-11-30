@@ -22,6 +22,32 @@ Run it from a shell that has the toolchain (or let it source one, see "Environme
 nothing takes hours (the Ghidra export alone is about 50 minutes); a rerun with nothing changed takes
 seconds.
 
+## Before the first build (a clean Mac)
+
+Checked from nothing on an M5 with 16 GB, macOS 27:
+
+- **Python packages.** The pipeline needs more than `pypcode`: `pip install -r scripts/mac/requirements.txt`
+  (pinned, in the Python of the toolchain env). Without `pefile` and `capstone` the census in the ghidra
+  stage fails with `ModuleNotFoundError`.
+- **Ghidra's decompiler on Apple Silicon.** The public Ghidra release ships native binaries for
+  `linux_x86_64` and `win_x86_64` only, so on arm64 every decompile worker stops with
+  `os/mac_arm_64/decompile does not exist`. Build them once (needs Xcode or its Command Line Tools; about a
+  minute):
+
+  ```sh
+  cd "$GHIDRA_HOME/support/gradle" && ./gradlew --no-daemon buildNatives
+  ```
+
+  Ghidra finds them in `Ghidra/Features/*/build/os/mac_arm_64/`. Check the export summary
+  (`output/recomp/export/summary.md`): "decompiler invoked on: 0 functions" means the binary is still missing.
+- **Memory.** `export-all.mjs` defaults to a 10G heap, 8 threads and 180 s per function. On a 16 GB Mac with
+  other apps open, one native `decompile` process grew past 12 GB on a single function at `--threads 4`
+  and the default timeout. With
+  `ISAAC_GHIDRA_ARGS="--heap 6G --analyze-heap 6G --recover-heap 4G --threads 2 --timeout 60"` that function
+  is given up after a minute and every `decompile` stayed under 1 GB (on the M5: analyze and recover about
+  8 minutes, the decompile about 4). If the export is interrupted, check for a leftover `decompile` process:
+  its parent is gone, and it keeps its memory.
+
 ## Getting the pinned game, and moving the pin
 
 The recompilation only works with one exact `isaac-ng.exe`. `scripts/mac/game-pin.txt` is the single
@@ -40,6 +66,14 @@ read it.
   `--content-dir <folder holding app_250900/>`.
 - Without SteamCMD: run the lines printed by `fetch-game.sh --print-cmds` in the Steam client console
   (`steam://open/console`), then `fetch-game.sh --merge-from <steamapps/content folder> --out <dir>`.
+  The Mac Steam client does download these Windows depots (checked on macOS 27). Paste the lines one at a
+  time: pasted together, only the first runs. The depots land in
+  `~/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamapps/content/app_250900`
+  (Steam prints that path with backslashes after `MacOS`). This is the way that works when SteamCMD does not:
+  on macOS 27 the Homebrew `steamcmd` cask aborts at start (`Abort trap: 6`), because its 2020
+  `Breakpad.framework` is not notarized and macOS refuses to load it from a quarantined folder.
+- Repentance+ is a free DLC (store app 3353470), but it has to be added to the account once from its store
+  page; until then its depot answers `missing license for depot (No subscription)`.
 
 Adding a DLC depot is one line in `game-pin.txt` (`depot` or `optional_depot`: depot id, manifest, dlcappid,
 name). Its manifest must be the one of the build that matches our exe, read from `InstalledDepots` in
@@ -108,6 +142,7 @@ Nothing machine specific is built in. Everything has a discovery default and an 
 | `SDL_PREFIX` | `brew --prefix sdl3` |
 | `STEAM_API_DYLIB` | The local Steam client's copy, if any |
 | `ISAAC_STAMP_DIR`, `ISAAC_NATIVE_OUT` | `output/mac/stamps`, `output/mac` (where `build_native.py` writes `isaac-mac`; useful for tests) |
+| `ISAAC_GHIDRA_ARGS` | Extra options for `export-all.mjs` in the ghidra stage (none). Not part of the stamp: after changing it, `--force-stage ghidra` |
 
 `GHIDRA_HOME`, `EMSDK` and `KHRONOS_DIR` are read by the pipeline scripts as before.
 

@@ -33,8 +33,9 @@
 # Without SteamCMD: open the Steam client console (steam://open/console), then run the lines printed
 # by --print-cmds (download_depot <app> <depot> <manifest>). Steam says where each depot landed,
 # usually <Steam>/steamapps/content/app_<app>/depot_<id>/. Then: fetch-game.sh --merge-from <that
-# content folder> --out <dir>. (A Mac Steam client may refuse Windows depots; use a Windows or Linux
-# client, or SteamCMD with the platform forced to windows, which this script does.)
+# content folder> --out <dir>. The Mac Steam client does fetch these Windows depots (checked on
+# macOS 27, one line at a time), into <Steam>/Steam.AppBundle/Steam/Contents/MacOS/steamapps/content/
+# app_250900; it is the way to go when SteamCMD does not start (docs/mac/build.md).
 #
 # Disk: depots are moved (rsync --remove-source-files), not copied, so the disk is not doubled.
 # The result is checked against exe_sha256 of game-pin.txt.
