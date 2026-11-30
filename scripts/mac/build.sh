@@ -33,6 +33,12 @@
 #                        absent: skipped with a warning, the Mac Build runs without Steam)
 #   ISAAC_STAMP_DIR      where the pipeline stages keep their stamps (default: output/mac/stamps)
 #   ISAAC_NATIVE_OUT     where build_native.py writes isaac-mac (default: output/mac)
+#   ISAAC_GHIDRA_ARGS    extra options for export-all.mjs in the ghidra stage, e.g.
+#                        "--heap 6G --analyze-heap 6G --recover-heap 4G --threads 2 --timeout 60"
+#                        on a 16 GB Mac (default: none, export-all.mjs uses 10G, 8 threads, 180 s)
+#
+# On Apple Silicon, the public Ghidra release has no decompiler binary: build it once with
+# `cd $GHIDRA_HOME/support/gradle && ./gradlew --no-daemon buildNatives` (docs/mac/build.md).
 #
 # NEVER commit the outputs: they contain game-derived data.
 set -eu
@@ -212,7 +218,10 @@ fp_ghidra() { echo "$S_steamless"; fp_glob scripts/recomp export-all.mjs; fp_glo
 ok_ghidra() { [ -f output/recomp/export/decompile-complete.marker ] && [ -f output/recomp/export/functions.jsonl ] \
     && [ -f output/recomp/census/imports.json ] && [ -d output/decomp ] && [ -n "$(ls output/decomp 2>/dev/null)" ]; }
 run_ghidra() {
-    node scripts/recomp/export-all.mjs --stage all
+    # Extra export-all.mjs options, e.g. ISAAC_GHIDRA_ARGS="--heap 6G --analyze-heap 6G --threads 2 --timeout 60"
+    # on a 16 GB Mac (the defaults are a 10G heap, 8 threads and 180 s per function). Not part of the stamp.
+    # shellcheck disable=SC2086
+    node scripts/recomp/export-all.mjs --stage all ${ISAAC_GHIDRA_ARGS:-}
     "$PY" scripts/recomp/census/run_all.py
     "$PY" scripts/decomp/tools/build-pe-index.py
 }
@@ -246,12 +255,26 @@ run_lift() {
     "$PY" scripts/recomp/lift/patch_reentry.py --dir "$LIFT" --exe "$EXE"
 }
 
+# Lua 5.3.3 source in tools/, from lua.org, checksum checked. Both build_boot (the Browser
+# Build's Lua, lua_build.py) and build_native need it, so a build from nothing gets it first.
+ensure_lua() {
+    [ -f tools/lua-5.3.3/src/lua.h ] && return 0
+    lua_sha=5113c06884f7de453ce57702abaac1d618307f33f6789fa870e87a59d772aca2
+    mkdir -p tools
+    if [ ! -f tools/lua-5.3.3.tar.gz ]; then
+        say "downloading Lua 5.3.3 from lua.org"
+        curl -fsSL -o tools/lua-5.3.3.tar.gz https://www.lua.org/ftp/lua-5.3.3.tar.gz
+    fi
+    [ "$(shasum -a 256 tools/lua-5.3.3.tar.gz | cut -d' ' -f1)" = "$lua_sha" ] || die "tools/lua-5.3.3.tar.gz has the wrong checksum"
+    tar -xzf tools/lua-5.3.3.tar.gz -C tools
+}
+
 # 5. build_boot: applies the lift patches to the lifted tree in place and writes
 #    stubs.c / dispatch_tbl.c (the Mac Build compiles those). Same command as DEVELOPING.md,
 #    so it also links the Browser Build's module (the slow part; needs Emscripten).
 fp_build_boot() { echo "$S_lift"; fp_glob scripts/recomp/lift 'build_boot.py' 'lift_patches.py' 'split_giants.py' 'mkstubs.py' 'mkdispatch.py' 'check_lifted.py'; }
 ok_build_boot() { [ -f "$LIFT/dispatch_tbl.c" ] && [ -f "$LIFT/stubs.c" ]; }
-run_build_boot() { "$PY" scripts/recomp/lift/build_boot.py --web --fast --jobs "$JOBS"; }
+run_build_boot() { ensure_lua; "$PY" scripts/recomp/lift/build_boot.py --web --fast --jobs "$JOBS"; }
 
 # 6. Asset bundle (hard links into the game folder; the game folder is read only)
 fp_bundle() { fp_game; fp_files scripts/recomp/assets/bundle.py; }
@@ -276,15 +299,7 @@ fp_build_native() {
 }
 ok_build_native() { [ -x "$NATIVE_OUT/isaac-mac" ]; }
 run_build_native() {
-    if [ ! -f tools/lua-5.3.3/src/lua.h ]; then   # Lua 5.3.3 source, from lua.org, checksum checked
-        lua_sha=5113c06884f7de453ce57702abaac1d618307f33f6789fa870e87a59d772aca2
-        if [ ! -f tools/lua-5.3.3.tar.gz ]; then
-            say "downloading Lua 5.3.3 from lua.org"
-            curl -fsSL -o tools/lua-5.3.3.tar.gz https://www.lua.org/ftp/lua-5.3.3.tar.gz
-        fi
-        [ "$(shasum -a 256 tools/lua-5.3.3.tar.gz | cut -d' ' -f1)" = "$lua_sha" ] || die "tools/lua-5.3.3.tar.gz has the wrong checksum"
-        tar -xzf tools/lua-5.3.3.tar.gz -C tools
-    fi
+    ensure_lua
     [ -f "$ANGLE_DIR/libGLESv2.dylib" ] || die "ANGLE not found in $ANGLE_DIR (set ANGLE_DIR; docs/mac/graphics-spike.md)"
     "$PY" scripts/mac/build_native.py --jobs "$JOBS" --out "$NATIVE_OUT"
 }
