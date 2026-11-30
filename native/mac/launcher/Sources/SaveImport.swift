@@ -6,14 +6,23 @@ enum SaveImport {
     /// The game's tree under the save dir (the Host keys saves as `documents/my games/...`).
     static let treeRel = "documents/my games/binding of isaac repentance+"
 
-    /// persistentgamedata1..3.dat, optionally with a "rep+" prefix as in some cloud listings.
+    /// persistentgamedata1..3.dat, optionally with a "rep+" prefix as in some cloud listings, or with
+    /// the "rep_" prefix of a Repentance-era Steam Cloud save: someone who played Repentance and only now
+    /// added the free Repentance+ DLC has nothing else. Same file format (both start "ISAACNGSAVE09R"), and
+    /// the game itself looks for a Repentance save (".../Binding of Isaac Repentance/persistentgamedata1.dat").
     /// (The game also has gamestate*.dat and rep+rerunstate*.dat: a run in progress is not imported.)
     static func slot(of name: String) -> Int? {
         let n = name.lowercased()
-        for s in 1...3 where n == "persistentgamedata\(s).dat" || n == "rep+persistentgamedata\(s).dat" { return s }
+        for s in 1...3 where n == "persistentgamedata\(s).dat" || n == "rep+persistentgamedata\(s).dat"
+            || n == "rep_persistentgamedata\(s).dat" { return s }
         return nil
     }
     static func targetName(_ slot: Int) -> String { "persistentgamedata\(slot).dat" }
+    /// For one slot: the plain name, then "rep+" (Repentance+), then "rep_" (older Repentance progress).
+    static func rank(_ name: String) -> Int {
+        let n = name.lowercased()
+        return n.hasPrefix("rep_") ? 2 : n.hasPrefix("rep+") ? 1 : 0
+    }
 
     /// Any save file the game itself wrote (persistent data, run states) = the Mac save exists.
     static func macSaveExists(_ dirs: SyncDirs) -> Bool {
@@ -36,9 +45,10 @@ enum SaveImport {
             let u = dir.appendingPathComponent(n)
             let a = try? fm.attributesOfItem(atPath: u.path)
             guard (a?[.type] as? FileAttributeType) == .typeRegular, ((a?[.size] as? Int) ?? 0) > 0 else { continue }
-            // a plain name beats the "rep+" form for the same slot
-            if files[s] == nil || n.lowercased() == targetName(s) { files[s] = u }
             newest = max(newest, (a?[.modificationDate] as? Date) ?? .distantPast)
+            // a plain name beats "rep+", which beats "rep_", for the same slot
+            if let old = files[s], rank(old.lastPathComponent) <= rank(n) { continue }
+            files[s] = u
         }
         return files.isEmpty ? nil : Candidate(dir: dir, files: files, newest: newest, origin: origin)
     }

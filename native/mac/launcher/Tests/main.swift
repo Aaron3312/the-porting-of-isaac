@@ -91,6 +91,26 @@ do {
     runAll(d)
     check((try Data(contentsOf: mine)) == bytes, "still unchanged on the next launch")
 }
+do {
+    // Repentance-era Steam Cloud names (rep_): a Repentance player who only now added Repentance+
+    let (d, base) = fresh("save-repentance-names")
+    let remote = base.appendingPathComponent("steam/userdata/123/250900/remote")
+    write(remote.appendingPathComponent("rep_persistentgamedata1.dat"), "REPENTANCE-ONE")
+    write(remote.appendingPathComponent("rep_persistentgamedata2.dat"), "REPENTANCE-TWO")
+    write(remote.appendingPathComponent("rep+persistentgamedata2.dat"), "REPPLUS-TWO")
+    write(remote.appendingPathComponent("rep_persistentgamedata3.dat"), "REPENTANCE-THREE")
+    write(remote.appendingPathComponent("persistentgamedata3.dat"), "PLAIN-THREE")
+    write(remote.appendingPathComponent("rep_gamestate1.dat"), "RUN")
+    write(remote.appendingPathComponent("rep_rerunstate1.dat"), "RERUN")
+    runAll(d)
+    let t = d.saveTree
+    check(read(t.appendingPathComponent("persistentgamedata1.dat")) == "REPENTANCE-ONE", "Repentance cloud name (rep_) imported into slot 1")
+    check(read(t.appendingPathComponent("persistentgamedata2.dat")) == "REPPLUS-TWO", "rep+ beats rep_ for the same slot")
+    check(read(t.appendingPathComponent("persistentgamedata3.dat")) == "PLAIN-THREE", "the plain name beats rep_ for the same slot")
+    check(!exists(t.appendingPathComponent("gamestate1.dat")) && !exists(t.appendingPathComponent("rep_gamestate1.dat"))
+          && !exists(t.appendingPathComponent("rep_rerunstate1.dat")), "a Repentance run in progress is not imported")
+    check(((FS.readJSON(d.saveMarker)?["files"] as? [[String: Any]])?.count) == 3, "marker records three files")
+}
 
 // ---- Workshop sync ----
 do {
